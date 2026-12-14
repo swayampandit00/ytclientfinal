@@ -8,11 +8,30 @@ interface MediaFormat {
   format?: string;
   ext?: string;
   filesize?: number;
+  headers?: {
+    Referer?: string;
+    Origin?: string;
+    UserAgent?: string;
+    Cookie?: string;
+    Authorization?: string;
+  };
+}
+
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
+function downloadHref(format: MediaFormat): string {
+  const referer = format.headers?.Referer;
+  if (referer) {
+    const params = new URLSearchParams({ url: format.url, referer, filename: `video.${format.ext || 'mp4'}` });
+    return `${API_BASE}/api/proxy?${params.toString()}`;
+  }
+  return format.url;
 }
 
 interface DownloadResponse {
   thumbnail?: string;
   title?: string;
+  webpage_url?: string;
   videos?: MediaFormat[];
   audios?: MediaFormat[];
 }
@@ -36,7 +55,7 @@ export default function DownloadForm() {
     setDownloadData(null);
 
     try {
-      const response = await fetch('https://downloadapiv1.onrender.com/api/download', {
+      const response = await fetch(`${API_BASE}/api/download`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -47,7 +66,7 @@ export default function DownloadForm() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || 'Failed to process video');
+        throw new Error(data.error || data.message || 'Failed to process video');
       }
 
       setDownloadData(data);
@@ -145,17 +164,27 @@ export default function DownloadForm() {
               <p className="font-medium text-gray-800 mb-6 text-lg">{downloadData.title}</p>
             )}
 
+            {downloadData.webpage_url && (
+              <a
+                href={`${API_BASE}/api/download-file?url=${encodeURIComponent(downloadData.webpage_url)}`}
+                className="mb-6 flex items-center justify-center gap-2 w-full bg-gradient-to-r from-green-600 to-green-700 text-white py-3.5 rounded-xl hover:from-green-700 hover:to-green-800 transition-all shadow-md"
+              >
+                <Download className="w-5 h-5" />
+                Download MP4 (video + audio merged)
+              </a>
+            )}
+
             {downloadData.videos && downloadData.videos.length > 0 && (
               <div className="mb-6">
                 <div className="flex items-center gap-2 mb-3">
                   <Video className="w-5 h-5 text-blue-600" />
-                  <h4 className="font-semibold text-gray-800">Video Formats</h4>
+                  <h4 className="font-semibold text-gray-800">Video Formats <span className="text-xs font-normal text-gray-500">(video only — no audio)</span></h4>
                 </div>
                 <div className="space-y-2">
                   {downloadData.videos.map((format, index) => (
                     <a
                       key={index}
-                      href={format.url}
+                      href={downloadHref(format)}
                       download
                       target="_blank"
                       rel="noopener noreferrer"
@@ -194,7 +223,7 @@ export default function DownloadForm() {
                   {downloadData.audios.map((format, index) => (
                     <a
                       key={index}
-                      href={format.url}
+                      href={downloadHref(format)}
                       download
                       target="_blank"
                       rel="noopener noreferrer"
